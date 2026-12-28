@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: MIT
 // Copyright (c) 2025 Morpho Association
 pragma solidity ^0.8.0;
 
@@ -6,6 +6,8 @@ import "../lib/forge-std/src/Test.sol";
 
 import {IERC4626} from "../src/interfaces/IERC4626.sol";
 import {ERC20Mock} from "./mocks/ERC20Mock.sol";
+import {newTokenOfType} from "./mocks/TokenMocks.sol";
+import {SafeERC20Lib} from "../src/libraries/SafeERC20Lib.sol";
 import {ERC4626Mock} from "./mocks/ERC4626Mock.sol";
 import {IMorphoVaultV1Adapter} from "../src/adapters/interfaces/IMorphoVaultV1Adapter.sol";
 import {MorphoVaultV1Adapter} from "../src/adapters/MorphoVaultV1Adapter.sol";
@@ -37,16 +39,20 @@ contract MorphoVaultV1AdapterTest is Test {
         owner = makeAddr("owner");
         recipient = makeAddr("recipient");
 
-        asset = IERC20(address(new ERC20Mock(18)));
+        asset = newTokenOfType(vm.envOr("TOKEN_TYPE", uint256(0)), 18);
         rewardToken = IERC20(address(new ERC20Mock(18)));
         morphoVaultV1 = new ERC4626MockExtended(address(asset));
         parentVault = new VaultV2Mock(address(asset), owner, address(0), address(0), address(0));
 
         factory = new MorphoVaultV1AdapterFactory();
         adapter = MorphoVaultV1Adapter(factory.createMorphoVaultV1Adapter(address(parentVault), address(morphoVaultV1)));
+        vm.startPrank(address(adapter));
+        SafeERC20Lib.safeApprove(address(asset), address(morphoVaultV1), 0);
+        SafeERC20Lib.safeApprove(address(asset), address(morphoVaultV1), type(uint256).max);
+        vm.stopPrank();
 
         deal(address(asset), address(this), type(uint256).max);
-        asset.approve(address(morphoVaultV1), type(uint256).max);
+        SafeERC20Lib.safeApprove(address(asset), address(morphoVaultV1), type(uint256).max);
 
         // Increase the exchange rate to make so 1 asset is worth EXCHANGE_RATE shares.
         deal(address(morphoVaultV1), address(0), EXCHANGE_RATE - 1, true);
@@ -76,9 +82,9 @@ contract MorphoVaultV1AdapterTest is Test {
 
     function testAllocate(uint256 assets) public {
         assets = bound(assets, 0, MAX_TEST_ASSETS);
-        deal(address(asset), address(adapter), assets);
 
-        (bytes32[] memory ids, int256 change) = parentVault.allocateMocked(address(adapter), hex"", assets);
+        deal(address(asset), address(parentVault), assets);
+        (bytes32[] memory ids, int256 change) = parentVault.allocate(address(adapter), hex"", assets);
 
         uint256 adapterShares = morphoVaultV1.balanceOf(address(adapter));
         assertEq(adapterShares, assets * EXCHANGE_RATE, "Incorrect share balance after deposit");
@@ -91,20 +97,21 @@ contract MorphoVaultV1AdapterTest is Test {
         initialAssets = bound(initialAssets, 0, MAX_TEST_ASSETS);
         withdrawAssets = bound(withdrawAssets, 0, initialAssets);
 
-        deal(address(asset), address(adapter), initialAssets);
-        parentVault.allocateMocked(address(adapter), hex"", initialAssets);
+        deal(address(asset), address(parentVault), initialAssets);
+        parentVault.allocate(address(adapter), hex"", initialAssets);
 
         uint256 beforeShares = morphoVaultV1.balanceOf(address(adapter));
         assertEq(beforeShares, initialAssets * EXCHANGE_RATE, "Precondition failed: shares not set");
 
-        (bytes32[] memory ids, int256 change) = parentVault.deallocateMocked(address(adapter), hex"", withdrawAssets);
+        (bytes32[] memory ids, int256 change) = parentVault.deallocate(address(adapter), hex"", withdrawAssets);
 
         assertEq(adapter.allocation(), initialAssets - withdrawAssets, "incorrect allocation");
         uint256 afterShares = morphoVaultV1.balanceOf(address(adapter));
         assertEq(afterShares, (initialAssets - withdrawAssets) * EXCHANGE_RATE, "Share balance not decreased correctly");
 
-        uint256 adapterBalance = asset.balanceOf(address(adapter));
-        assertEq(adapterBalance, withdrawAssets, "Adapter did not receive withdrawn tokens");
+        uint256 parentVaultBalance = asset.balanceOf(address(parentVault));
+        assertEq(parentVaultBalance, withdrawAssets, "Parent vault did not receive withdrawn tokens");
+        assertEq(ids.length, expectedIds.length, "Incorrect ids returned");
         assertEq(ids, expectedIds, "Incorrect ids returned");
         assertEq(change, -int256(withdrawAssets), "Incorrect change returned");
     }
@@ -217,8 +224,8 @@ contract MorphoVaultV1AdapterTest is Test {
         ERC4626MockExtended otherVault = new ERC4626MockExtended(address(asset));
 
         // Deposit some assets
-        deal(address(asset), address(adapter), deposit * 2);
-        parentVault.allocateMocked(address(adapter), hex"", deposit);
+        deal(address(asset), address(parentVault), deposit);
+        parentVault.allocate(address(adapter), hex"", deposit);
 
         uint256 realAssetsBefore = adapter.realAssets();
 
@@ -226,7 +233,7 @@ contract MorphoVaultV1AdapterTest is Test {
         address donor = makeAddr("donor");
         deal(address(asset), donor, donation);
         vm.startPrank(donor);
-        asset.approve(address(otherVault), type(uint256).max);
+        SafeERC20Lib.safeApprove(address(asset), address(otherVault), type(uint256).max);
         otherVault.deposit(donation, address(adapter));
         vm.stopPrank();
 
@@ -239,8 +246,8 @@ contract MorphoVaultV1AdapterTest is Test {
         deposit = bound(deposit, 1, MAX_TEST_ASSETS);
         loss = bound(loss, 1, deposit);
 
-        deal(address(asset), address(adapter), deposit);
-        parentVault.allocateMocked(address(adapter), hex"", deposit);
+        deal(address(asset), address(parentVault), deposit);
+        parentVault.allocate(address(adapter), hex"", deposit);
         morphoVaultV1.lose(loss);
 
         assertEq(adapter.realAssets(), deposit - loss, "realAssets");
@@ -250,9 +257,9 @@ contract MorphoVaultV1AdapterTest is Test {
         deposit = bound(deposit, 1, MAX_TEST_ASSETS);
         interest = bound(interest, 1, deposit);
 
-        deal(address(asset), address(adapter), deposit);
-        parentVault.allocateMocked(address(adapter), hex"", deposit);
-        asset.transfer(address(morphoVaultV1), interest);
+        deal(address(asset), address(parentVault), deposit);
+        parentVault.allocate(address(adapter), hex"", deposit);
+        SafeERC20Lib.safeTransfer(address(asset), address(morphoVaultV1), interest);
 
         // approx because of the virtual shares.
         assertApproxEqAbs(adapter.realAssets() - deposit, interest, interest.mulDivUp(1, deposit + 1), "realAssets");
@@ -263,7 +270,7 @@ contract ERC4626MockExtended is ERC4626Mock {
     constructor(address _asset) ERC4626Mock(_asset) {}
 
     function lose(uint256 assets) public {
-        IERC20(asset()).transfer(address(0xdead), assets);
+        SafeERC20Lib.safeTransfer(asset(), address(0xdead), assets);
     }
 }
 

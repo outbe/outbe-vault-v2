@@ -1,20 +1,14 @@
 {
   "lib/forge-std": {
-    "rev": "77041d2ce690e692d6e03cc812b57d1ddaa4d505"
+    "rev": "f3dae6e6ee381f25eb6a246f7da9b85c91a68219"
   },
   "lib/metamorpho": {
-    "rev": "00da9ad27da8051bce663eeac02f3b9c0c0aa8d8"
+    "rev": "4669ba372a395456b9a17c95256b8c0f1a9a4b2a"
   },
-  "lib/metamorpho-v1.1": {
-    "rev": "2d160ba9bb945ca3bf12efb182427445dce59c27"
+  "lib/midnight": {
+    "rev": "ed04d92a448657d799d809b71c8ae076e38403b5"
   },
   "lib/morpho-blue": {
-    "rev": "cf3f0ce68db99421bcd808d505cfe49d61f4eaa0"
-  },
-  "lib/morpho-blue-irm": {
-    "rev": "2bce6da3ebe910ceeec963781aa3f4b4322c296e"
-  },
-  "lib/openzeppelin-contracts": {
-    "rev": "b72e3da0ec1f47e4a7911a4c06dc92e78c646607"
+    "rev": "eea7831dcf8523fb49a88a37c7a9319996d08067"
   }
 }

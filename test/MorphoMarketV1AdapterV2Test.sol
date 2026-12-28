@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: MIT
 // Copyright (c) 2025 Morpho Association
 pragma solidity ^0.8.0;
 
@@ -6,7 +6,9 @@ import "../lib/forge-std/src/Test.sol";
 import {MorphoMarketV1AdapterV2} from "../src/adapters/MorphoMarketV1AdapterV2.sol";
 import {MorphoMarketV1AdapterV2Factory} from "../src/adapters/MorphoMarketV1AdapterV2Factory.sol";
 import {ERC20Mock} from "./mocks/ERC20Mock.sol";
-import {OracleMock} from "../lib/morpho-blue/src/mocks/OracleMock.sol";
+import {newTokenOfType} from "./mocks/TokenMocks.sol";
+import {SafeERC20Lib} from "../src/libraries/SafeERC20Lib.sol";
+import {OracleMock} from "../lib/morpho-blue/test/mocks/OracleMock.sol";
 import {VaultV2Mock} from "./mocks/VaultV2Mock.sol";
 import {IMorpho, MarketParams, Id, Market} from "../lib/morpho-blue/src/interfaces/IMorpho.sol";
 import {IOracle} from "../lib/morpho-blue/src/interfaces/IOracle.sol";
@@ -19,7 +21,7 @@ import {WAD} from "../src/VaultV2.sol";
 import {IMorphoMarketV1AdapterV2} from "../src/adapters/interfaces/IMorphoMarketV1AdapterV2.sol";
 import {IMorphoMarketV1AdapterV2Factory} from "../src/adapters/interfaces/IMorphoMarketV1AdapterV2Factory.sol";
 import {MathLib} from "../src/libraries/MathLib.sol";
-import {IAdaptiveCurveIrm} from "../lib/morpho-blue-irm/src/adaptive-curve-irm/interfaces/IAdaptiveCurveIrm.sol";
+import {IAdaptiveCurveIrm} from "../lib/morpho-blue/src/periphery/adaptive-curve-irm/interfaces/IAdaptiveCurveIrm.sol";
 
 contract MorphoMarketV1AdapterV2Test is Test {
     using MorphoBalancesLib for IMorpho;
@@ -55,7 +57,7 @@ contract MorphoMarketV1AdapterV2Test is Test {
         address morphoOwner = makeAddr("MorphoOwner");
         morpho = IMorpho(deployCode("Morpho.sol", abi.encode(morphoOwner)));
 
-        loanToken = IERC20(address(new ERC20Mock(18)));
+        loanToken = newTokenOfType(vm.envOr("TOKEN_TYPE", uint256(0)), 18);
         collateralToken = IERC20(address(new ERC20Mock(18)));
         rewardToken = IERC20(address(new ERC20Mock(18)));
         oracle = new OracleMock();
@@ -132,10 +134,9 @@ contract MorphoMarketV1AdapterV2Test is Test {
 
     function testAllocate(uint256 assets) public {
         assets = _boundAssets(assets);
-        deal(address(loanToken), address(adapter), assets);
+        deal(address(loanToken), address(parentVault), assets);
 
-        (bytes32[] memory ids, int256 change) =
-            parentVault.allocateMocked(address(adapter), abi.encode(marketParams), assets);
+        (bytes32[] memory ids, int256 change) = parentVault.allocate(address(adapter), abi.encode(marketParams), assets);
 
         uint256 allocation = adapter.allocation(marketParams);
         assertEq(allocation, assets, "Incorrect allocation");
@@ -152,21 +153,21 @@ contract MorphoMarketV1AdapterV2Test is Test {
         initialAssets = _boundAssets(initialAssets);
         withdrawAssets = bound(withdrawAssets, 1, initialAssets);
 
-        deal(address(loanToken), address(adapter), initialAssets);
-        parentVault.allocateMocked(address(adapter), abi.encode(marketParams), initialAssets);
+        deal(address(loanToken), address(parentVault), initialAssets);
+        parentVault.allocate(address(adapter), abi.encode(marketParams), initialAssets);
 
         uint256 beforeSupply = morpho.expectedSupplyAssets(marketParams, address(adapter));
         assertEq(beforeSupply, initialAssets, "Precondition failed: supply not set");
 
         (bytes32[] memory ids, int256 change) =
-            parentVault.deallocateMocked(address(adapter), abi.encode(marketParams), withdrawAssets);
+            parentVault.deallocate(address(adapter), abi.encode(marketParams), withdrawAssets);
 
         assertEq(change, -int256(withdrawAssets), "Incorrect change returned");
         uint256 allocation = adapter.allocation(marketParams);
         assertEq(allocation, initialAssets - withdrawAssets, "Incorrect allocation");
         uint256 afterSupply = morpho.expectedSupplyAssets(marketParams, address(adapter));
         assertEq(afterSupply, initialAssets - withdrawAssets, "Supply not decreased correctly");
-        assertEq(loanToken.balanceOf(address(adapter)), withdrawAssets, "Adapter did not receive withdrawn tokens");
+        assertEq(loanToken.balanceOf(address(parentVault)), withdrawAssets, "Vault did not receive withdrawn tokens");
         assertEq(ids.length, expectedIds.length, "Unexpected number of ids returned");
         assertEq(ids, expectedIds, "Incorrect ids returned");
     }
@@ -174,13 +175,13 @@ contract MorphoMarketV1AdapterV2Test is Test {
     function testDeallocateAll(uint256 initialAssets) public {
         initialAssets = _boundAssets(initialAssets);
 
-        deal(address(loanToken), address(adapter), initialAssets);
-        parentVault.allocateMocked(address(adapter), abi.encode(marketParams), initialAssets);
+        deal(address(loanToken), address(parentVault), initialAssets);
+        parentVault.allocate(address(adapter), abi.encode(marketParams), initialAssets);
 
         uint256 beforeSupply = morpho.expectedSupplyAssets(marketParams, address(adapter));
         assertEq(beforeSupply, initialAssets, "Precondition failed: supply not set");
 
-        parentVault.deallocateMocked(address(adapter), abi.encode(marketParams), initialAssets);
+        parentVault.deallocate(address(adapter), abi.encode(marketParams), initialAssets);
 
         assertEq(adapter.marketIdsLength(), 0, "Incorrect number of market params");
     }
@@ -347,8 +348,8 @@ contract MorphoMarketV1AdapterV2Test is Test {
         morpho.createMarket(otherMarketParams);
 
         // Deposit some assets
-        deal(address(loanToken), address(adapter), deposit * 2);
-        parentVault.allocateMocked(address(adapter), abi.encode(marketParams), deposit);
+        deal(address(loanToken), address(parentVault), deposit * 2);
+        parentVault.allocate(address(adapter), abi.encode(marketParams), deposit);
 
         uint256 realAssetsBefore = adapter.realAssets();
         assertEq(realAssetsBefore, deposit, "realAssets not set correctly");
@@ -357,7 +358,7 @@ contract MorphoMarketV1AdapterV2Test is Test {
         address donor = makeAddr("donor");
         deal(address(loanToken), donor, donation);
         vm.startPrank(donor);
-        loanToken.approve(address(morpho), type(uint256).max);
+        SafeERC20Lib.safeApprove(address(loanToken), address(morpho), type(uint256).max);
         morpho.supply(otherMarketParams, donation, 0, address(adapter), "");
         vm.stopPrank();
 
@@ -369,8 +370,8 @@ contract MorphoMarketV1AdapterV2Test is Test {
         deposit = bound(deposit, 1, MAX_TEST_ASSETS);
         loss = bound(loss, 1, deposit);
 
-        deal(address(loanToken), address(adapter), deposit);
-        parentVault.allocateMocked(address(adapter), abi.encode(marketParams), deposit);
+        deal(address(loanToken), address(parentVault), deposit);
+        parentVault.allocate(address(adapter), abi.encode(marketParams), deposit);
         _overrideMarketTotalSupplyAssets(-int256(loss));
 
         assertEq(adapter.realAssets(), deposit - loss, "realAssets");
@@ -380,8 +381,8 @@ contract MorphoMarketV1AdapterV2Test is Test {
         deposit = bound(deposit, 1, MAX_TEST_ASSETS);
         interest = bound(interest, 1, deposit);
 
-        deal(address(loanToken), address(adapter), deposit);
-        parentVault.allocateMocked(address(adapter), abi.encode(marketParams), deposit);
+        deal(address(loanToken), address(parentVault), deposit);
+        parentVault.allocate(address(adapter), abi.encode(marketParams), deposit);
         _overrideMarketTotalSupplyAssets(int256(interest));
 
         // approx because of the virtual shares.
@@ -507,8 +508,8 @@ contract MorphoMarketV1AdapterV2Test is Test {
 
     function testBurnShares(uint256 timelockDuration, uint256 extraSkip) public {
         uint256 assets = _boundAssets(1000);
-        deal(address(loanToken), address(adapter), assets);
-        parentVault.allocateMocked(address(adapter), abi.encode(marketParams), assets);
+        deal(address(loanToken), address(parentVault), assets);
+        parentVault.allocate(address(adapter), abi.encode(marketParams), assets);
 
         uint256 supplyShares = adapter.supplyShares(marketId);
         uint256 allocation = adapter.allocation(marketParams);
