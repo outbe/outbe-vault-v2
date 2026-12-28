@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma solidity 0.8.28;
 
-import {Create2} from "../lib/openzeppelin-contracts/contracts/utils/Create2.sol";
-import {console} from "forge-std/Script.sol";
+import {Create2} from "../lib/metamorpho/lib/openzeppelin-contracts/contracts/utils/Create2.sol";
+import {console} from "../lib/forge-std/src/Script.sol";
 import {BaseScript} from "./BaseScript.s.sol";
 
 import {VaultV2} from "../src/VaultV2.sol";

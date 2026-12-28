@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: MIT
 // Copyright (c) 2025 Morpho Association
 pragma solidity 0.8.28;
 
@@ -22,13 +22,17 @@ contract Utils {
     using MarketParamsLib for MarketParams;
     using SharesMathLib for uint256;
 
-    function toBytes4(bytes memory data) public pure returns (bytes4) {
+    function toBytes4(bytes memory data) external pure returns (bytes4) {
         // forge-lint: disable-next-line(unsafe-typecast)
         return bytes4(data);
     }
 
     function libMulDivDown(uint256 x, uint256 y, uint256 d) external pure returns (uint256) {
         return MathLib.mulDivDown(x, y, d);
+    }
+
+    function libMulDivUp(uint256 x, uint256 y, uint256 d) external pure returns (uint256) {
+        return MathLib.mulDivUp(x, y, d);
     }
 
     function wad() external pure returns (uint256) {

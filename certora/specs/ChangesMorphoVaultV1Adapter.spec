@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: MIT
 // Copyright (c) 2025 Morpho Association
 
 import "../helpers/UtilityAdapters.spec";
@@ -36,7 +36,7 @@ persistent ghost uint256 constantNewTotalAssets;
 persistent ghost uint256 constantNewLostAssets;
 
 function constantAccrueFeeAndAssets() returns (uint256, uint256, uint256) {
-    require constantNewTotalAssets < 30 * 2 ^ 128, "market v1 stores assets on 128 bits, and there are at most 30 markets in vault v1";
+    require constantNewTotalAssets < 30 * 2 ^ 128, "Blue stores assets on 128 bits, and a Morpho Vault V1 (MetaMorpho) has at most 30 markets";
     return (constantFeeShares, constantNewTotalAssets, constantNewLostAssets);
 }
 

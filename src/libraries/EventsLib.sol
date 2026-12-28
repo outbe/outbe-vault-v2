@@ -1,13 +1,12 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: MIT
 // Copyright (c) 2025 Morpho Association
-pragma solidity ^0.8.0;
+pragma solidity >=0.8.0;
 
 library EventsLib {
     // ERC20 events
     event Approval(address indexed owner, address indexed spender, uint256 shares);
     event Transfer(address indexed from, address indexed to, uint256 shares);
-    /// @dev Emitted when the allowance is updated by transferFrom (not when it is updated by permit, approve, withdraw,
-    /// redeem because their respective events allow to track the allowance).
+    /// @dev Emitted when the allowance is updated by transferFrom (not when it is updated by permit, approve, withdraw, redeem because their respective events allow to track the allowance).
     event AllowanceUpdatedByTransferFrom(address indexed owner, address indexed spender, uint256 shares);
     event Permit(address indexed owner, address indexed spender, uint256 shares, uint256 nonce, uint256 deadline);
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma solidity 0.8.28;
 
-import {console} from "forge-std/Script.sol";
+import {console} from "../lib/forge-std/src/Script.sol";
 import {BaseScript} from "./BaseScript.s.sol";
 import {IVaultRouter} from "./interfaces/IVaultRouter.sol";
 import {IVaultV2} from "../src/interfaces/IVaultV2.sol";

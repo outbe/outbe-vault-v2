@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma solidity 0.8.28;
 
-import {Test} from "forge-std/Test.sol";
+import {Test} from "../lib/forge-std/src/Test.sol";
 import {BaseScript} from "../script/BaseScript.s.sol";
 
 /// @dev Exposes BaseScript's internal key helpers for testing.
